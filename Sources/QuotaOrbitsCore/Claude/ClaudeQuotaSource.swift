@@ -117,11 +117,22 @@ private struct ClaudeAccount: Decodable {
     let alias: String?
     let active: Bool
     let usage: ClaudeUsage?
+    let usageFetchedAt: Date?
+    let usageAgeSeconds: Double?
     let lastGoodUsage: ClaudeUsage?
     let lastGoodFetchedAt: Date?
 
+    // Regular provider refreshes are at most ten minutes apart.
+    private static let maximumFreshUsageAgeSeconds: Double = 15 * 60
+
     var selectedUsage: (usage: ClaudeUsage?, state: ClaudeAccountQuotaState) {
         if let usage {
+            // The provider keeps serving cached usage while its own refresh fails.
+            if let usageFetchedAt, let usageAgeSeconds,
+                usageAgeSeconds > Self.maximumFreshUsageAgeSeconds
+            {
+                return (usage, .stale(lastSuccessAt: usageFetchedAt))
+            }
             return (usage, .fresh)
         }
         if let lastGoodUsage, let lastGoodFetchedAt {
