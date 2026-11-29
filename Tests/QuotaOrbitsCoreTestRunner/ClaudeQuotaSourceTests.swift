@@ -111,6 +111,21 @@ enum ClaudeQuotaSourceTests {
             try TestSupport.assertEqual(accounts[1].weekly?.usedPercent, 24)
             try TestSupport.assertEqual(accounts[1].state, .fresh)
         },
+        TestCase(name: "ClaudeQuotaSourceTests.testServedUsageOlderThanLimitIsStale") {
+            let fetchedAt = Date(timeIntervalSince1970: 1_789_286_100)
+            let cases: [(age: String, state: ClaudeAccountQuotaState)] = [
+                ("0.0", .fresh),
+                ("900.0", .fresh),
+                ("900.1", .stale(lastSuccessAt: fetchedAt)),
+                ("6188.1", .stale(lastSuccessAt: fetchedAt)),
+            ]
+            for (age, state) in cases {
+                let accounts = try await sourceReturningServedUsage(ageSeconds: age).fetch()
+
+                try TestSupport.assertEqual(accounts[0].state, state)
+                try TestSupport.assertEqual(accounts[0].weekly?.usedPercent, 94)
+            }
+        },
         TestCase(name: "ClaudeQuotaSourceTests.testAccountWithoutCurrentOrCachedUsageIsUnavailable")
         {
             let source = sourceReturningUnavailableAccountWithoutCache()
@@ -341,6 +356,37 @@ enum ClaudeQuotaSourceTests {
                         "sevenDay": { "pct": 24.0, "resetsAt": "2026-09-19T08:00:00+00:00" }
                       },
                       "alias": "pro"
+                    }
+                  ]
+                }
+                """.utf8),
+            stderr: Data(),
+            exitCode: 0
+        )
+        return ClaudeQuotaSource(
+            executable: URL(fileURLWithPath: "/fake/cswap"),
+            runner: MockCommandRunner(result: result)
+        )
+    }
+
+    private static func sourceReturningServedUsage(ageSeconds: String) -> ClaudeQuotaSource {
+        let result = CommandResult(
+            stdout: Data(
+                """
+                {
+                  "schemaVersion": 1,
+                  "activeAccountNumber": 1,
+                  "accounts": [
+                    {
+                      "number": 1,
+                      "active": true,
+                      "usageStatus": "ok",
+                      "usage": {
+                        "sevenDay": { "pct": 94.0, "resetsAt": "2026-09-18T08:00:00+00:00" }
+                      },
+                      "usageFetchedAt": "2026-09-13T07:55:00Z",
+                      "usageAgeSeconds": \(ageSeconds),
+                      "alias": "max"
                     }
                   ]
                 }
